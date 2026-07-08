@@ -1,0 +1,29 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: owlready2-demo-backend
+    ports:
+      - "28100:8000"
+    volumes:
+      - ./backend:/app
+      - ontology_demo_data:/app/data
+    environment:
+      LOG_LEVEL: DEBUG
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: owlready2-demo-frontend
+    depends_on:
+      - backend
+    ports:
+      - "25174:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: sh -c "npm install && npm run build && npx vite preview --host 0.0.0.0 --port 5173"
+
+volumes:
+  ontology_demo_data:
