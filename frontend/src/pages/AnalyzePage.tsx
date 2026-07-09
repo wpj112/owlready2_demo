@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { analyze } from '../api/intel'
 import { listOntologies } from '../api/ontologies'
@@ -16,13 +16,27 @@ const emptyFact = (): Fact => ({
 })
 
 export function AnalyzePage() {
-  const { data: ontologies } = useQuery({ queryKey: ['ontologies'], queryFn: listOntologies })
+  const { data: ontologies, isLoading: ontologiesLoading } = useQuery({ queryKey: ['ontologies'], queryFn: listOntologies })
   const [selectedId, setSelectedId] = useState('')
   const [text, setText] = useState('敌方导弹旅进入发射阵位，防空识别区连续6次被侵入。')
   const [manualFactsEnabled, setManualFactsEnabled] = useState(false)
   const [manualFacts, setManualFacts] = useState<Fact[]>([emptyFact()])
 
-  const defaultId = useMemo(() => selectedId || ontologies?.[0]?.id || '', [ontologies, selectedId])
+  useEffect(() => {
+    if (!ontologies?.length) {
+      setSelectedId('')
+      return
+    }
+    if (!selectedId || !ontologies.some((ontology) => ontology.id === selectedId)) {
+      setSelectedId(ontologies[0].id)
+    }
+  }, [ontologies, selectedId])
+
+  const activeOntology = useMemo(
+    () => ontologies?.find((ontology) => ontology.id === selectedId) ?? null,
+    [ontologies, selectedId],
+  )
+
   const sanitizedFacts = manualFacts
     .map((fact) => ({
       ...fact,
@@ -33,12 +47,37 @@ export function AnalyzePage() {
     .filter((fact) => fact.subject && fact.predicate)
 
   const mutation = useMutation({
-    mutationFn: () => analyze(defaultId, manualFactsEnabled ? '' : text, manualFactsEnabled ? sanitizedFacts : []),
+    mutationFn: () => analyze(selectedId, manualFactsEnabled ? '' : text, manualFactsEnabled ? sanitizedFacts : []),
   })
 
   const updateFact = (index: number, key: keyof Fact, value: string) => {
     setManualFacts((current) =>
       current.map((fact, i) => (i === index ? { ...fact, [key]: key === 'confidence' ? Number(value) || 0 : value } : fact)),
+    )
+  }
+
+  if (ontologiesLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+      </div>
+    )
+  }
+
+  if (!ontologies?.length) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">情报分析</h1>
+          <p className="text-sm text-gray-500 mt-1">对情报文本进行事实提取、推理和动作执行</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center space-y-3">
+          <p className="text-gray-500">当前还没有可用于推理的本体，请先创建或加载一个本体。</p>
+          <Link to="/" className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors">
+            去创建本体
+          </Link>
+        </div>
+      </div>
     )
   }
 
@@ -53,7 +92,7 @@ export function AnalyzePage() {
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1.5">选择本体</label>
           <select
-            value={defaultId}
+            value={selectedId}
             onChange={(event) => setSelectedId(event.target.value)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
           >
@@ -63,6 +102,12 @@ export function AnalyzePage() {
               </option>
             ))}
           </select>
+          {activeOntology && (
+            <p className="text-xs text-gray-500 mt-2">
+              当前用于推理的本体：<span className="font-medium text-gray-700">{activeOntology.name}</span>
+              {activeOntology.domain ? <span> · {activeOntology.domain}</span> : null}
+            </p>
+          )}
         </div>
 
         <label className="flex items-center gap-2 cursor-pointer">
@@ -145,7 +190,7 @@ export function AnalyzePage() {
         <div>
           <button
             onClick={() => mutation.mutate()}
-            disabled={!defaultId || mutation.isPending || (manualFactsEnabled && sanitizedFacts.length === 0)}
+            disabled={!selectedId || mutation.isPending || (manualFactsEnabled && sanitizedFacts.length === 0)}
             className="inline-flex items-center px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
           >
             {mutation.isPending ? (

@@ -46,6 +46,7 @@ export function RuleModal({ ontologyId, rule, open, onClose }: Props) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rules', ontologyId] })
+      qc.invalidateQueries({ queryKey: ['workspace', ontologyId] })
       onClose()
     },
     onError: (err) => setJsonError(err instanceof Error ? err.message : '保存失败'),

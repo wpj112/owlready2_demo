@@ -28,3 +28,4 @@ class OntologyWorkspaceOut(BaseModel):
     rules: list[RuleOut]
     export_json: dict
     extraction_schema: dict
+    llamaindex_schema: dict

@@ -29,7 +29,7 @@ def get_workspace(ontology_id: str, db: Session = Depends(get_db)):
         .order_by(Rule.priority.asc(), Rule.created_at.asc())
         .all()
     )
-    export_json, extraction_schema = build_workspace_payload(ontology, nodes, rules)
+    export_json, extraction_schema, llamaindex_schema = build_workspace_payload(ontology, nodes, rules)
     return OntologyWorkspaceOut(
         ontology={
             "id": ontology.id,
@@ -42,6 +42,7 @@ def get_workspace(ontology_id: str, db: Session = Depends(get_db)):
         rules=[RuleOut.model_validate(rule) for rule in rules],
         export_json=export_json,
         extraction_schema=extraction_schema,
+        llamaindex_schema=llamaindex_schema,
     )
 
 

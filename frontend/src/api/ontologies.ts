@@ -1,8 +1,13 @@
 import { api } from './client'
-import type { Action, Entity, Ontology, Relation, Rule } from '../types/ontology'
+import type { Action, Entity, Ontology, OntologyNode, OntologyWorkspace, Relation, Rule } from '../types/ontology'
 
 export async function listOntologies() {
   const { data } = await api.get<Ontology[]>('/ontologies')
+  return data
+}
+
+export async function createOntology(body: { name: string; domain: string; description?: string }) {
+  const { data } = await api.post<Ontology>('/ontologies', body)
   return data
 }
 
@@ -13,6 +18,26 @@ export async function seedDemo() {
 
 export async function getOntology(ontologyId: string) {
   const { data } = await api.get<Ontology>(`/ontologies/${ontologyId}`)
+  return data
+}
+
+export async function getWorkspace(ontologyId: string) {
+  const { data } = await api.get<OntologyWorkspace>(`/ontologies/${ontologyId}/workspace`)
+  return data
+}
+
+export async function createNode(ontologyId: string, body: { parent_id?: string | null; node_type: OntologyNode['node_type']; name: string; description?: string; config_json: Record<string, unknown> }) {
+  const { data } = await api.post<OntologyNode>(`/ontologies/${ontologyId}/nodes`, body)
+  return data
+}
+
+export async function updateNode(ontologyId: string, nodeId: string, body: { parent_id?: string | null; node_type: OntologyNode['node_type']; name: string; description?: string; config_json: Record<string, unknown> }) {
+  const { data } = await api.put<OntologyNode>(`/ontologies/${ontologyId}/nodes/${nodeId}`, body)
+  return data
+}
+
+export async function deleteNode(ontologyId: string, nodeId: string) {
+  const { data } = await api.delete(`/ontologies/${ontologyId}/nodes/${nodeId}`)
   return data
 }
 
