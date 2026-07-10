@@ -1,6 +1,7 @@
 import { Link, Route, Routes } from 'react-router-dom'
-import { AnalyzePage } from './pages/AnalyzePage'
 import { CaseDetailPage } from './pages/CaseDetailPage'
+import { CaseListPage } from './pages/CaseListPage'
+import { ModelSettingsPage } from './pages/ModelSettingsPage'
 import { OntologyDetailPage } from './pages/OntologyDetailPage'
 import { OntologyListPage } from './pages/OntologyListPage'
 
@@ -17,8 +18,11 @@ export default function App() {
               <Link to="/" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
                 本体列表
               </Link>
-              <Link to="/analyze" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
-                情报分析
+              <Link to="/cases" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
+                持续案例
+              </Link>
+              <Link to="/settings/models" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
+                模型设置
               </Link>
             </nav>
           </div>
@@ -28,8 +32,10 @@ export default function App() {
         <Routes>
           <Route path="/" element={<OntologyListPage />} />
           <Route path="/ontologies/:ontologyId" element={<OntologyDetailPage />} />
-          <Route path="/analyze" element={<AnalyzePage />} />
+          <Route path="/cases" element={<CaseListPage />} />
+          <Route path="/analyze" element={<CaseListPage />} />
           <Route path="/cases/:caseId" element={<CaseDetailPage />} />
+          <Route path="/settings/models" element={<ModelSettingsPage />} />
         </Routes>
       </main>
     </div>

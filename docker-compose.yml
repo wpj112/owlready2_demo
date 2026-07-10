@@ -10,6 +10,12 @@ services:
       - ontology_demo_data:/app/data
     environment:
       LOG_LEVEL: DEBUG
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      LLAMAINDEX_TEMPERATURE: ${LLAMAINDEX_TEMPERATURE:-0}
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
 
   frontend:
@@ -25,5 +31,16 @@ services:
       - /app/node_modules
     command: sh -c "npm install && npm run build && npx vite preview --host 0.0.0.0 --port 5173"
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: owlready2-demo-ollama
+    profiles:
+      - ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
 volumes:
   ontology_demo_data:
+  ollama_data:

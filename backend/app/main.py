@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, engine
-from app.routers import actions, entities, intel, ontologies, ontology_workspace, relations, rules, seed
+from app.init_db import ensure_schema_compatibility
+from app.routers import actions, cases, entities, intel, llm_settings, ontologies, ontology_workspace, relations, rules, seed
 
 
 logging.basicConfig(
@@ -14,6 +15,7 @@ logging.basicConfig(
 )
 
 Base.metadata.create_all(bind=engine)
+ensure_schema_compatibility(engine)
 
 app = FastAPI(title="Ontology Demo API")
 app.add_middleware(
@@ -30,6 +32,8 @@ app.include_router(entities.router)
 app.include_router(relations.router)
 app.include_router(rules.router)
 app.include_router(actions.router)
+app.include_router(llm_settings.router)
+app.include_router(cases.router)
 app.include_router(intel.router)
 app.include_router(seed.router)
 

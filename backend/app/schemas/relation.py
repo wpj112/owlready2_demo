@@ -24,6 +24,7 @@ class GraphNode(BaseModel):
     label: str
     type_name: str
     properties_json: dict = Field(default_factory=dict)
+    change_type: str = "stable"
 
 
 class GraphEdge(BaseModel):
@@ -31,6 +32,7 @@ class GraphEdge(BaseModel):
     source: str
     target: str
     label: str
+    change_type: str = "stable"
 
 
 class GraphResponse(BaseModel):

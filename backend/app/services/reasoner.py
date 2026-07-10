@@ -58,40 +58,63 @@ def _matches_operator(actual: object, op: str, expected: object) -> bool:
     return False
 
 
-def _condition_matches(condition: dict, facts: list[FactRecord]) -> FactRecord | None:
+def _evaluate_condition(condition: dict, facts: list[FactRecord]) -> dict:
     logger.debug("Checking condition: %s", _condition_brief(condition))
+    same_slot_candidates: list[FactRecord] = []
+
     for fact in facts:
         logger.debug("Comparing against fact: %s", _fact_brief(fact))
         if fact.subject != condition["subject"]:
             continue
         if fact.predicate != condition["predicate"]:
             continue
+        same_slot_candidates.append(fact)
         if _matches_operator(fact.value, condition["op"], condition["value"]):
             logger.debug(
                 "Condition matched: %s with fact %s",
                 _condition_brief(condition),
                 _fact_brief(fact),
             )
-            return fact
+            return {
+                "subject": condition["subject"],
+                "predicate": condition["predicate"],
+                "operator": condition["op"],
+                "expected": condition["value"],
+                "matched": True,
+                "matched_fact": fact.as_dict(),
+                "checked_facts": [candidate.as_dict() for candidate in same_slot_candidates],
+            }
         logger.debug(
             "Fact matched subject/predicate but failed operator: condition=%s fact=%s",
             _condition_brief(condition),
             _fact_brief(fact),
         )
+
     logger.debug("Condition not matched: %s", _condition_brief(condition))
-    return None
+    return {
+        "subject": condition["subject"],
+        "predicate": condition["predicate"],
+        "operator": condition["op"],
+        "expected": condition["value"],
+        "matched": False,
+        "matched_fact": None,
+        "checked_facts": [candidate.as_dict() for candidate in same_slot_candidates],
+    }
 
 
-def _rule_matches(rule_json: dict, facts: list[FactRecord], rule_name: str = "<anonymous>") -> tuple[bool, list[FactRecord]]:
+def _rule_matches(rule_json: dict, facts: list[FactRecord], rule_name: str = "<anonymous>") -> tuple[bool, list[FactRecord], list[dict], str]:
     when = rule_json.get("when", {})
     all_conditions = when.get("all")
     any_conditions = when.get("any")
+
     if all_conditions is not None:
         logger.info("Evaluating rule(all): %s, conditions=%s", rule_name, len(all_conditions))
         matched_facts: list[FactRecord] = []
+        evaluations: list[dict] = []
         for index, condition in enumerate(all_conditions, start=1):
-            matched = _condition_matches(condition, facts)
-            if matched is None:
+            evaluation = _evaluate_condition(condition, facts)
+            evaluations.append(evaluation)
+            if not evaluation["matched"]:
                 logger.info(
                     "Rule not matched: %s, failed condition %s/%s -> %s",
                     rule_name,
@@ -99,15 +122,21 @@ def _rule_matches(rule_json: dict, facts: list[FactRecord], rule_name: str = "<a
                     len(all_conditions),
                     _condition_brief(condition),
                 )
-                return False, []
-            matched_facts.append(matched)
+                return False, [], evaluations, "all"
+            matched_fact = evaluation["matched_fact"]
+            if matched_fact:
+                matched_facts.append(FactRecord(**matched_fact))
         logger.info("Rule matched(all): %s", rule_name)
-        return True, matched_facts
+        return True, matched_facts, evaluations, "all"
+
     if any_conditions is not None:
         logger.info("Evaluating rule(any): %s, conditions=%s", rule_name, len(any_conditions))
+        evaluations: list[dict] = []
+        matched_facts: list[FactRecord] = []
         for index, condition in enumerate(any_conditions, start=1):
-            matched = _condition_matches(condition, facts)
-            if matched is not None:
+            evaluation = _evaluate_condition(condition, facts)
+            evaluations.append(evaluation)
+            if evaluation["matched"]:
                 logger.info(
                     "Rule matched(any): %s, matched condition %s/%s -> %s",
                     rule_name,
@@ -115,11 +144,15 @@ def _rule_matches(rule_json: dict, facts: list[FactRecord], rule_name: str = "<a
                     len(any_conditions),
                     _condition_brief(condition),
                 )
-                return True, [matched]
+                matched_fact = evaluation["matched_fact"]
+                if matched_fact:
+                    matched_facts.append(FactRecord(**matched_fact))
+                return True, matched_facts, evaluations, "any"
         logger.info("Rule not matched(any): %s", rule_name)
-    else:
-        logger.info("Rule has no supported when clause: %s", rule_name)
-    return False, []
+        return False, [], evaluations, "any"
+
+    logger.info("Rule has no supported when clause: %s", rule_name)
+    return False, [], [], "unknown"
 
 
 def _dedupe_facts(facts: list[FactRecord]) -> list[FactRecord]:
@@ -171,7 +204,7 @@ def run_reasoning(input_facts: list[dict], context_facts: list[dict], rules: lis
                 logger.info("Skipping disabled rule: %s", rule_name)
                 continue
 
-            matched, matched_conditions = _rule_matches(rule_json, known_facts, rule_name)
+            matched, matched_conditions, condition_evaluations, match_mode = _rule_matches(rule_json, known_facts, rule_name)
             if not matched:
                 continue
 
@@ -206,8 +239,11 @@ def run_reasoning(input_facts: list[dict], context_facts: list[dict], rules: lis
                 rule_explanations.append(
                     {
                         "rule_name": rule_name,
+                        "match_mode": match_mode,
+                        "condition_evaluations": condition_evaluations,
                         "matched_conditions": [fact.as_dict() for fact in matched_conditions],
                         "derived_facts": [fact.as_dict() for fact in local_new],
+                        "triggered_actions": list(new_actions),
                     }
                 )
             for action_name in new_actions:

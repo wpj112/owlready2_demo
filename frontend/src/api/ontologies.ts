@@ -1,5 +1,6 @@
 import { api } from './client'
 import type { Action, Entity, Ontology, OntologyNode, OntologyWorkspace, Relation, Rule } from '../types/ontology'
+import type { CaseGraph } from '../types/case_graph'
 
 export async function listOntologies() {
   const { data } = await api.get<Ontology[]>('/ontologies')
@@ -127,6 +128,6 @@ export async function deleteAction(ontologyId: string, actionId: string) {
 }
 
 export async function getGraph(ontologyId: string) {
-  const { data } = await api.get(`/ontologies/${ontologyId}/graph`)
+  const { data } = await api.get<CaseGraph>(`/ontologies/${ontologyId}/graph`)
   return data
 }

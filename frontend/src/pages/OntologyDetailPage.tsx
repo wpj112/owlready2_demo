@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { deleteNode, deleteRule, getWorkspace } from '../api/ontologies'
+import { GraphView } from '../components/GraphView'
 import { OntologyNodeModal } from '../components/OntologyNodeModal'
 import { RuleModal } from '../components/RuleModal'
 import type { OntologyNode, Rule } from '../types/ontology'
@@ -26,6 +27,7 @@ function buildTree(nodes: OntologyNode[], type: OntologyNode['node_type'], paren
       children: buildTree(nodes, type, node.id),
     }))
 }
+
 
 export function OntologyDetailPage() {
   const { ontologyId = '' } = useParams()
@@ -64,10 +66,54 @@ export function OntologyDetailPage() {
       setSelection(null)
     },
   })
-
   const trees = useMemo(() => {
     const nodes = workspace.data?.nodes ?? []
     return Object.fromEntries(CATEGORY_META.map((item) => [item.type, buildTree(nodes, item.type)])) as Record<OntologyNode['node_type'], Array<OntologyNode & { children: OntologyNode[] }>>
+  }, [workspace.data?.nodes])
+
+  const schemaGraph = useMemo(() => {
+    const nodes = workspace.data?.nodes ?? []
+    const ontologyNodes = nodes.filter((node) => node.node_type === 'entity_type' || node.node_type === 'relation_type')
+    const entityTypeByName = Object.fromEntries(
+      nodes.filter((node) => node.node_type === 'entity_type').map((node) => [node.name, node]),
+    ) as Record<string, OntologyNode>
+
+    const graphNodes = ontologyNodes.map((node) => ({
+      id: node.id,
+      label: node.name,
+      type_name: node.node_type === 'entity_type' ? '实体类型' : '关系类型',
+      properties_json: { description: node.description || '' },
+      change_type: 'stable',
+    }))
+
+    const graphEdges = [] as Array<{ id: string; source: string; target: string; label: string; change_type: string }>
+    for (const node of nodes) {
+      if (node.parent_id && (node.node_type === 'entity_type' || node.node_type === 'relation_type')) {
+        graphEdges.push({
+          id: `${node.id}:is_a:${node.parent_id}`,
+          source: node.id,
+          target: node.parent_id,
+          label: 'is_a',
+          change_type: 'stable',
+        })
+      }
+
+      if (node.node_type !== 'relation_type') continue
+      const sourceType = String(node.config_json?.source_type ?? '')
+      const targetType = String(node.config_json?.target_type ?? '')
+      const source = entityTypeByName[sourceType]
+      const target = entityTypeByName[targetType]
+      if (!source || !target) continue
+      graphEdges.push({
+        id: `${source.id}:${node.name}:${target.id}`,
+        source: source.id,
+        target: target.id,
+        label: node.name,
+        change_type: 'stable',
+      })
+    }
+
+    return { nodes: graphNodes, edges: graphEdges }
   }, [workspace.data?.nodes])
 
   if (workspace.isLoading) {
@@ -116,7 +162,7 @@ export function OntologyDetailPage() {
   }
 
   const selectedTitle = selectedNode?.name ?? selectedRule?.name ?? '选择左侧节点或规则'
-  const selectedDescription = selectedNode?.description ?? selectedRule?.description ?? '左侧树用于组织本体空间，右侧实时生成导出 JSON 与 LlamaIndex 抽取 schema。'
+  const selectedDescription = selectedNode?.description ?? selectedRule?.description ?? '这里展示的是本体定义层，也就是类型、规则、属性和动作，而不是具体实例。'
   const selectedPayload = selectedNode
     ? selectedNode.config_json
     : selectedRule
@@ -125,10 +171,27 @@ export function OntologyDetailPage() {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-5">
+        <h1 className="text-2xl font-bold text-gray-900">{workspace.data.ontology.name}</h1>
+        <p className="mt-2 text-sm text-gray-600">{workspace.data.ontology.description || workspace.data.ontology.domain}</p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl bg-white/80 border border-blue-100 p-4">
+            <div className="text-xs uppercase tracking-[0.22em] text-blue-500">Schema Layer</div>
+            <div className="mt-2 text-sm font-semibold text-gray-900">本体定义层</div>
+            <p className="mt-1 text-sm text-gray-600">只放概念和约束，比如实体类型、关系类型、属性类型、动作类型、规则。</p>
+          </div>
+          <div className="rounded-xl bg-white/80 border border-blue-100 p-4">
+            <div className="text-xs uppercase tracking-[0.22em] text-emerald-500">Schema Graph</div>
+            <div className="mt-2 text-sm font-semibold text-gray-900">本体对象关系图</div>
+            <p className="mt-1 text-sm text-gray-600">展示实体类型、关系类型和继承结构之间的连接，不包含任何案例实例。</p>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{workspace.data.ontology.name}</h1>
-          <p className="text-sm text-gray-500 mt-1">{workspace.data.ontology.description || workspace.data.ontology.domain}</p>
+          <h2 className="text-xl font-semibold text-gray-900">本体定义层</h2>
+          <p className="text-sm text-gray-500 mt-1">这里维护类型、规则和抽取约束，不放具体实例。</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {CATEGORY_META.map((item) => (
@@ -195,7 +258,7 @@ export function OntologyDetailPage() {
 
         <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
           <div>
-            <p className="text-xs uppercase tracking-[0.24em] text-gray-400">Inspector</p>
+            <p className="text-xs uppercase tracking-[0.24em] text-gray-400">Schema Inspector</p>
             <h2 className="text-xl font-semibold text-gray-900 mt-1">{selectedTitle}</h2>
             <p className="text-sm text-gray-500 mt-2 leading-6">{selectedDescription}</p>
           </div>
@@ -236,7 +299,7 @@ export function OntologyDetailPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-gray-900">导出预览</h2>
-              <p className="text-xs text-gray-500 mt-1">这里会同时展示本体导出、中间抽取约束，以及转换后的 LlamaIndex Structured Output schema。</p>
+              <p className="text-xs text-gray-500 mt-1">这里展示的是本体定义导出，不包含实例数据。</p>
             </div>
             <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden">
               <button onClick={() => setPreviewMode('export')} className={`px-3 py-1.5 text-sm ${previewMode === 'export' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600'}`}>本体 JSON</button>
@@ -248,6 +311,18 @@ export function OntologyDetailPage() {
         </section>
       </div>
 
+      <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-900">本体对象关系图</h2>
+          <p className="text-sm text-gray-500 mt-1">图中节点是本体定义里的对象类型；边表示类型继承或关系类型约束，不展示雷达1、导弹目标1这类案例实例。</p>
+        </div>
+        {schemaGraph.nodes.length > 0 ? (
+          <GraphView graph={schemaGraph} />
+        ) : (
+          <div className="rounded-lg border border-dashed border-gray-200 p-6 text-sm text-gray-500">当前本体还没有可展示的对象关系图。</div>
+        )}
+      </section>
+
       <OntologyNodeModal
         ontologyId={ontologyId}
         nodes={workspace.data.nodes}
@@ -258,6 +333,6 @@ export function OntologyDetailPage() {
         onClose={() => setNodeModal({ open: false })}
       />
       <RuleModal ontologyId={ontologyId} rule={editingRule} open={ruleModal.open} onClose={() => setRuleModal({ open: false })} />
-    </div>
+   </div>
   )
 }

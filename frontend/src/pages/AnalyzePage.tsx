@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { analyze } from '../api/intel'
+import { getLlmSettings } from '../api/llm'
 import { listOntologies } from '../api/ontologies'
 import { FactList } from '../components/FactList'
 import { ReasoningTimeline } from '../components/ReasoningTimeline'
@@ -17,10 +18,12 @@ const emptyFact = (): Fact => ({
 
 export function AnalyzePage() {
   const { data: ontologies, isLoading: ontologiesLoading } = useQuery({ queryKey: ['ontologies'], queryFn: listOntologies })
+  const { data: llmSettings } = useQuery({ queryKey: ['llm-settings'], queryFn: getLlmSettings })
   const [selectedId, setSelectedId] = useState('')
   const [text, setText] = useState('敌方导弹旅进入发射阵位，防空识别区连续6次被侵入。')
   const [manualFactsEnabled, setManualFactsEnabled] = useState(false)
   const [manualFacts, setManualFacts] = useState<Fact[]>([emptyFact()])
+  const [extractionMode, setExtractionMode] = useState<'auto' | 'rule_based' | 'llamaindex'>('auto')
 
   useEffect(() => {
     if (!ontologies?.length) {
@@ -47,7 +50,7 @@ export function AnalyzePage() {
     .filter((fact) => fact.subject && fact.predicate)
 
   const mutation = useMutation({
-    mutationFn: () => analyze(selectedId, manualFactsEnabled ? '' : text, manualFactsEnabled ? sanitizedFacts : []),
+    mutationFn: () => analyze(selectedId, manualFactsEnabled ? '' : text, manualFactsEnabled ? sanitizedFacts : [], extractionMode),
   })
 
   const updateFact = (index: number, key: keyof Fact, value: string) => {
@@ -108,6 +111,36 @@ export function AnalyzePage() {
               {activeOntology.domain ? <span> · {activeOntology.domain}</span> : null}
             </p>
           )}
+        </div>
+
+        <div className="rounded-lg bg-gray-50 border border-gray-200 p-4 text-sm text-gray-600 space-y-1">
+          <p>
+            当前大模型配置：
+            <span className="font-medium text-gray-800"> {llmSettings?.provider || 'openai'}</span>
+            <span> · {llmSettings?.model || 'gpt-4o-mini'}</span>
+          </p>
+          {llmSettings?.provider === 'ollama' ? <p>Ollama 地址：{llmSettings.base_url || '未设置'}</p> : null}
+          {llmSettings?.provider === 'openai' ? <p>OpenAI Key：{llmSettings.api_key_configured ? '已配置' : '未配置'}</p> : null}
+          <Link to="/settings/models" className="inline-flex text-blue-600 hover:text-blue-700 font-medium">
+            去调整模型设置 →
+          </Link>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1.5">抽取模式</label>
+          <select
+            value={extractionMode}
+            onChange={(event) => setExtractionMode(event.target.value as 'auto' | 'rule_based' | 'llamaindex')}
+            disabled={manualFactsEnabled}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-100 disabled:text-gray-400"
+          >
+            <option value="auto">自动选择（优先当前 LlamaIndex 配置，失败时回退）</option>
+            <option value="rule_based">规则抽取</option>
+            <option value="llamaindex">LlamaIndex 结构化抽取</option>
+          </select>
+          <p className="text-xs text-gray-500 mt-2">
+            手动输入事实时会跳过文本抽取。强制选择 LlamaIndex 时，会按上方当前模型配置执行。
+          </p>
         </div>
 
         <label className="flex items-center gap-2 cursor-pointer">
@@ -205,10 +238,24 @@ export function AnalyzePage() {
         </div>
       </div>
 
+      {mutation.error && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+          {mutation.error instanceof Error ? mutation.error.message : '分析失败'}
+        </div>
+      )}
+
       {mutation.data && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-gray-900">分析结果</h2>
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">分析结果</h2>
+              <p className="text-xs text-gray-500 mt-1">
+                抽取方式：<span className="font-medium text-gray-700">{mutation.data.extraction.mode}</span>
+                <span> · 提供方：{mutation.data.extraction.provider}</span>
+                {mutation.data.extraction.model ? <span> · 模型：{mutation.data.extraction.model}</span> : null}
+                {mutation.data.extraction.fallback_used ? <span className="text-amber-700"> · 已回退</span> : null}
+              </p>
+            </div>
             <Link
               to={`/cases/${mutation.data.case_id}`}
               className="text-sm text-blue-600 hover:text-blue-700 font-medium"
@@ -216,6 +263,12 @@ export function AnalyzePage() {
               查看详情 →
             </Link>
           </div>
+
+          {mutation.data.extraction.error && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+              抽取提示：{mutation.data.extraction.error}
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <FactList title="输入事实" facts={mutation.data.input_facts} />

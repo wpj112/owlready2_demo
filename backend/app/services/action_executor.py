@@ -10,6 +10,7 @@ def execute_actions(
     intel_case_id: str,
     triggered_actions: list[str],
     all_facts: list[dict],
+    intel_event_id: str | None = None,
 ) -> list[dict]:
     if not triggered_actions:
         return []
@@ -42,6 +43,7 @@ def execute_actions(
         db.add(
             ActionRun(
                 intel_case_id=intel_case_id,
+                intel_event_id=intel_event_id,
                 action_id=action.id,
                 status=status,
                 input_json={"facts_seen": len(all_facts)},

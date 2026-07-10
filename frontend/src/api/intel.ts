@@ -1,10 +1,11 @@
 import { api } from './client'
 import type { AnalyzeResponse, Fact } from '../types/intel'
 
-export async function analyze(ontologyId: string, rawText: string, facts: Fact[]) {
+export async function analyze(ontologyId: string, rawText: string, facts: Fact[], extractionMode: 'auto' | 'rule_based' | 'llamaindex' = 'auto') {
   const { data } = await api.post<AnalyzeResponse>(`/ontologies/${ontologyId}/analyze`, {
     raw_text: rawText,
     facts,
+    extraction_mode: extractionMode,
   })
   return data
 }
